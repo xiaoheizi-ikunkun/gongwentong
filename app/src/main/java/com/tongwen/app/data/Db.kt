@@ -179,10 +179,29 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "tongwen.db",
     }
 
     fun clearAll() {
+        clearNotices()
+        clearSessions()
+    }
+
+    /** 只清通知缓存：列表、已翻页进度都归零，会话保留 */
+    fun clearNotices() {
         val db = writableDatabase
         db.execSQL("DELETE FROM notice")
+        db.execSQL("DELETE FROM meta WHERE k IN ('pages_done','total_pages')")
+    }
+
+    /** 只清会话：聊天记录全删，通知缓存保留 */
+    fun clearSessions() {
+        val db = writableDatabase
         db.execSQL("DELETE FROM msg")
         db.execSQL("DELETE FROM session")
+    }
+
+    /** 会话与消息条数，设置页展示用 */
+    fun countSessions(): Int {
+        return readableDatabase.rawQuery("SELECT COUNT(*) FROM session", null).use {
+            if (it.moveToFirst()) it.getInt(0) else 0
+        }
     }
 
     companion object {

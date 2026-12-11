@@ -10,7 +10,8 @@ import org.json.JSONObject
 
 /**
  * OpenAI 兼容的 chat/completions 客户端。
- * 兼容 DeepSeek / Kimi / 通义 / 智谱 / OpenRouter 等，用户自己填 baseUrl + key + model。
+ * 兼容 DeepSeek / Kimi / 通义 / 智谱 / OpenAI / Gemini / Claude（OpenAI 兼容层）/ OpenRouter 等，
+ * 用户自己填 baseUrl + key + model。
  */
 object Llm {
 

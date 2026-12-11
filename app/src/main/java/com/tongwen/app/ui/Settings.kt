@@ -60,7 +60,7 @@ fun SettingsScreen(vm: AppViewModel) {
     var key by remember(cfg.apiKey) { mutableStateOf(cfg.apiKey) }
     var model by remember(cfg.model) { mutableStateOf(cfg.model) }
     var picker by remember { mutableStateOf(false) }
-    var confirmClear by remember { mutableStateOf(false) }
+    var clearWhat by remember { mutableStateOf<String?>(null) }
 
     Column(
         Modifier
@@ -168,7 +168,7 @@ fun SettingsScreen(vm: AppViewModel) {
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                     singleLine = true,
                     textStyle = TextStyle(fontSize = 13.sp),
-                    placeholder = { Text("https://api.deepseek.com/v1", fontSize = 12.sp) },
+                    placeholder = { Text("选上面的服务商会自动填", fontSize = 12.sp) },
                 )
                 OutlinedTextField(
                     value = key,
@@ -189,7 +189,7 @@ fun SettingsScreen(vm: AppViewModel) {
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         textStyle = TextStyle(fontSize = 13.sp),
-                        placeholder = { Text("deepseek-chat", fontSize = 12.sp) },
+                        placeholder = { Text("deepseek-flash", fontSize = 12.sp) },
                         trailingIcon = {
                             if (cur != null && cur.models.isNotEmpty()) {
                                 IconButton(onClick = { modelOpen = true }) {
@@ -211,7 +211,7 @@ fun SettingsScreen(vm: AppViewModel) {
                     }
                 }
                 Text(
-                    text = "下拉里没有的模型名也能直接手敲，填完点测试连接验证一下",
+                    text = "下拉里没有的模型名也能直接手敲；各家的模型迭代很快，拿不准就去控制台复制当前 ID",
                     fontSize = 10.5.sp,
                     color = cs.outline,
                     modifier = Modifier.padding(top = 6.dp),
@@ -285,17 +285,43 @@ fun SettingsScreen(vm: AppViewModel) {
 
             // ---------- 数据 ----------
             CardBox {
-                SectionTitle("数据", null)
+                SectionTitle("数据", "清理是分开的，删哪一半自己选")
                 Text(
                     "本地缓存 " + vm.feed.size + " 条通知 · " + vm.sessions.size + " 个会话",
                     fontSize = 12.5.sp,
                     color = cs.onSurfaceVariant,
                     modifier = Modifier.padding(top = 10.dp),
                 )
-                OutlinedButton(
-                    onClick = { confirmClear = true },
-                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-                ) { Text("清空本地缓存", fontSize = 13.sp) }
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = { clearWhat = "notice" },
+                        modifier = Modifier.weight(1f),
+                    ) { Text("清理通知", fontSize = 13.sp) }
+                    OutlinedButton(
+                        onClick = { clearWhat = "chat" },
+                        modifier = Modifier.weight(1f),
+                    ) { Text("清理会话", fontSize = 13.sp) }
+                }
+                Text(
+                    "清理通知：删掉已下载的通知和翻页进度，下次进首页重新拉取\n" +
+                        "清理会话：删掉所有 AI 聊天记录，通知列表不受影响\n" +
+                        "设置、学院、模型 Key 都不会被删",
+                    fontSize = 11.sp,
+                    lineHeight = 18.sp,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                if (vm.cacheNotice.isNotBlank()) {
+                    Text(
+                        vm.cacheNotice,
+                        fontSize = 12.sp,
+                        color = cs.primary,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
             }
 
             CardBox {
@@ -324,23 +350,35 @@ fun SettingsScreen(vm: AppViewModel) {
         CollegePicker(vm) { picker = false }
     }
 
-    if (confirmClear) {
-        Dialog(onDismissRequest = { confirmClear = false }) {
+    val what = clearWhat
+    if (what != null) {
+        val isChat = what == "chat"
+        Dialog(onDismissRequest = { clearWhat = null }) {
             Surface(shape = RoundedCornerShape(16.dp), color = cs.surface) {
                 Column(Modifier.padding(16.dp)) {
-                    Text("清空本地缓存？", fontSize = 15.sp, fontWeight = FontWeight.Medium)
                     Text(
-                        "会删掉通知缓存和全部会话记录，设置和 Key 保留。",
+                        if (isChat) "清理全部会话？" else "清理通知缓存？",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Text(
+                        if (isChat)
+                            "会删掉 ${vm.sessions.size} 个会话的全部聊天记录，" +
+                                "通知列表和扫描结果都保留。删了没法恢复。"
+                        else
+                            "会删掉已下载的 ${vm.feed.size} 条通知和翻页进度，" +
+                                "清完立刻重新拉取最新几页；会话记录保留。",
                         fontSize = 12.sp,
+                        lineHeight = 19.sp,
                         color = cs.onSurfaceVariant,
                         modifier = Modifier.padding(top = 6.dp),
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = { confirmClear = false }) { Text("取消") }
+                        TextButton(onClick = { clearWhat = null }) { Text("取消") }
                         TextButton(onClick = {
-                            confirmClear = false
-                            vm.clearCache()
-                        }) { Text("清空") }
+                            clearWhat = null
+                            if (isChat) vm.clearSessions() else vm.clearNotices()
+                        }) { Text("清理") }
                     }
                 }
             }

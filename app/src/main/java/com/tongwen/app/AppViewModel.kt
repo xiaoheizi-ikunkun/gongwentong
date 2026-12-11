@@ -115,6 +115,8 @@ class AppViewModel : ViewModel() {
     var loadingPages by mutableStateOf(false)
         private set
     var pageMsg by mutableStateOf("")
+    /** 设置页执行清空后的提示文案 */
+    var cacheNotice by mutableStateOf("")
     private var stopFlag = false
 
     fun boot() {
@@ -667,6 +669,32 @@ class AppViewModel : ViewModel() {
         }
     }
 
+    /** 只清会话：聊天记录全清，通知和扫描结果保留 */
+    fun clearSessions() {
+        App.db.clearSessions()
+        sessions.clear()
+        active = null
+        chatError = null
+        if (overlay is Overlay.Chat) overlay = null
+        cacheNotice = "会话已清空"
+    }
+
+    /** 只清通知：列表与翻页进度归零，会话保留；清完立刻重新同步一次 */
+    fun clearNotices() {
+        App.db.clearNotices()
+        detailCache.clear()
+        sourceCache.clear()
+        batchCache.clear()
+        hitMap.clear()
+        feed = emptyList()
+        pagesDone = 0
+        pagesTotal = 788
+        scanState = ScanState.Idle
+        hits = emptyList()
+        cacheNotice = "通知缓存已清空"
+        sync()
+    }
+
     fun clearCache() {
         App.db.clearAll()
         detailCache.clear()
@@ -674,12 +702,14 @@ class AppViewModel : ViewModel() {
         batchCache.clear()
         hitMap.clear()
         feed = emptyList()
+        pagesDone = 0
+        pagesTotal = 788
         sessions.clear()
         active = null
         overlay = null
         scanState = ScanState.Idle
         hits = emptyList()
-        syncMsg = "缓存已清空"
+        cacheNotice = "缓存已清空"
         sync()
     }
 
