@@ -1,0 +1,178 @@
+package com.tongwen.app.data
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+
+class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "tongwen.db", null, 1) {
+
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE notice(" +
+                "id INTEGER PRIMARY KEY, col_id TEXT, col_name TEXT, dept TEXT, " +
+                "title TEXT, date TEXT, url TEXT)"
+        )
+        db.execSQL("CREATE TABLE meta(k TEXT PRIMARY KEY, v TEXT)")
+        db.execSQL(
+            "CREATE TABLE session(" +
+                "id TEXT PRIMARY KEY, title TEXT, kind TEXT, notice_id INTEGER, created INTEGER)"
+        )
+        db.execSQL(
+            "CREATE TABLE msg(" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, sid TEXT, role TEXT, content TEXT, ts INTEGER)"
+        )
+        db.execSQL("CREATE INDEX idx_notice_date ON notice(date)")
+        db.execSQL("CREATE INDEX idx_msg_sid ON msg(sid)")
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        // 1.0 版内不做迁移
+    }
+
+    // ---------- 通知 ----------
+
+    fun saveNotices(list: List<Notice>): Int {
+        if (list.isEmpty()) return 0
+        val db = writableDatabase
+        var added = 0
+        db.beginTransaction()
+        try {
+            for (n in list) {
+                val exists = db.rawQuery("SELECT 1 FROM notice WHERE id=?", arrayOf(n.id.toString()))
+                    .use { it.moveToFirst() }
+                val cv = ContentValues().apply {
+                    put("id", n.id)
+                    put("col_id", n.colId)
+                    put("col_name", n.colName)
+                    put("dept", n.dept)
+                    put("title", n.title)
+                    put("date", n.date)
+                    put("url", n.url)
+                }
+                db.insertWithOnConflict("notice", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+                if (!exists) added++
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        return added
+    }
+
+    fun maxId(): Int {
+        return readableDatabase.rawQuery("SELECT IFNULL(MAX(id),0) FROM notice", null).use {
+            if (it.moveToFirst()) it.getInt(0) else 0
+        }
+    }
+
+    fun count(): Int {
+        return readableDatabase.rawQuery("SELECT COUNT(*) FROM notice", null).use {
+            if (it.moveToFirst()) it.getInt(0) else 0
+        }
+    }
+
+    fun loadNotices(limit: Int = 800): List<Notice> {
+        val out = ArrayList<Notice>()
+        readableDatabase.rawQuery(
+            "SELECT id,col_id,col_name,dept,title,date,url FROM notice " +
+                "ORDER BY date DESC, id DESC LIMIT ?",
+            arrayOf(limit.toString()),
+        ).use { c ->
+            while (c.moveToNext()) {
+                out.add(
+                    Notice(
+                        id = c.getInt(0),
+                        colId = c.getString(1) ?: "",
+                        colName = c.getString(2) ?: "",
+                        dept = c.getString(3) ?: "",
+                        title = c.getString(4) ?: "",
+                        date = c.getString(5) ?: "",
+                        url = c.getString(6) ?: "",
+                    )
+                )
+            }
+        }
+        return out
+    }
+
+    // ---------- 会话与消息 ----------
+
+    fun saveSession(s: Session) {
+        val cv = ContentValues().apply {
+            put("id", s.id)
+            put("title", s.title)
+            put("kind", s.kind)
+            put("notice_id", s.noticeId)
+            put("created", s.created)
+        }
+        writableDatabase.insertWithOnConflict("session", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun renameSession(id: String, title: String) {
+        writableDatabase.execSQL("UPDATE session SET title=? WHERE id=?", arrayOf(title, id))
+    }
+
+    fun deleteSession(id: String) {
+        val db = writableDatabase
+        db.delete("msg", "sid=?", arrayOf(id))
+        db.delete("session", "id=?", arrayOf(id))
+    }
+
+    fun listSessions(limit: Int = 30): List<Session> {
+        val out = ArrayList<Session>()
+        readableDatabase.rawQuery(
+            "SELECT id,title,kind,notice_id,created FROM session ORDER BY created DESC LIMIT ?",
+            arrayOf(limit.toString()),
+        ).use { c ->
+            while (c.moveToNext()) {
+                out.add(
+                    Session(
+                        id = c.getString(0) ?: "",
+                        title = c.getString(1) ?: "",
+                        kind = c.getString(2) ?: "one",
+                        noticeId = c.getInt(3),
+                        created = c.getLong(4),
+                    )
+                )
+            }
+        }
+        return out
+    }
+
+    fun loadMessages(sid: String): List<Msg> {
+        val out = ArrayList<Msg>()
+        readableDatabase.rawQuery(
+            "SELECT role,content FROM msg WHERE sid=? ORDER BY id ASC", arrayOf(sid),
+        ).use { c ->
+            while (c.moveToNext()) out.add(Msg(c.getString(0) ?: "assistant", c.getString(1) ?: ""))
+        }
+        return out
+    }
+
+    fun addMessage(sid: String, role: String, content: String) {
+        val cv = ContentValues().apply {
+            put("sid", sid)
+            put("role", role)
+            put("content", content)
+            put("ts", System.currentTimeMillis())
+        }
+        writableDatabase.insert("msg", null, cv)
+    }
+
+    fun clearAll() {
+        val db = writableDatabase
+        db.execSQL("DELETE FROM notice")
+        db.execSQL("DELETE FROM msg")
+        db.execSQL("DELETE FROM session")
+    }
+
+    companion object {
+        @Volatile
+        private var inst: Db? = null
+
+        fun get(ctx: Context): Db = inst ?: synchronized(this) {
+            inst ?: Db(ctx.applicationContext).also { inst = it }
+        }
+    }
+}
