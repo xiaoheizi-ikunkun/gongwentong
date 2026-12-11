@@ -50,7 +50,7 @@ import com.tongwen.app.data.TimeWindow
 @Composable
 fun BatchScreen(vm: AppViewModel) {
     val s = vm.active
-    if (s != null && s.isBatch) BatchChat(vm, s) else ScanSetup(vm)
+    if (s != null && s.isBatch && !vm.batchShowSetup) BatchChat(vm, s) else ScanSetup(vm)
 }
 
 // ---------------- 扫描配置 ----------------
@@ -229,9 +229,22 @@ private fun ScanSetup(vm: AppViewModel) {
             }
 
             val past = vm.sessions.filter { it.isBatch }
-            if (past.isNotEmpty()) {
-                CardBox {
-                    SectionTitle("最近的扫描会话", "点一下继续问")
+            CardBox {
+                SectionTitle("最近的扫描会话", "点一下继续问")
+                if (past.isEmpty()) {
+                    Text(
+                        "无",
+                        fontSize = 13.sp,
+                        color = cs.outline,
+                        modifier = Modifier.padding(top = 10.dp),
+                    )
+                    Text(
+                        "上面选好范围、点「开始扫描」，这里就会出现一条会话。",
+                        fontSize = 11.sp,
+                        color = cs.outline,
+                        modifier = Modifier.padding(top = 3.dp, bottom = 2.dp),
+                    )
+                } else {
                     for (s in past.take(6)) {
                         Row(
                             Modifier

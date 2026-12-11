@@ -84,7 +84,10 @@ private fun BottomBar(vm: AppViewModel) {
                     label = "AI 速览",
                     icon = Icons.Filled.Search,
                     selected = vm.tab == 1,
-                    onClick = { vm.tab = 1 },
+                    onClick = {
+                        vm.tab = 1
+                        vm.batchShowSetup = true   // 每次从底部进来先看扫描页
+                    },
                     modifier = Modifier.weight(1f),
                 )
                 BarItem(

@@ -109,6 +109,21 @@ object Parser {
                 newline()
                 return
             }
+            // 表格单独还原：按行拼、单元格用 " | " 分开。
+            // 交给下面的通用遍历的话，一行的每个 <td> 会首尾相接连成一串，完全没法读。
+            if (tag == "table") {
+                newline()
+                for (tr in n.select("tr")) {
+                    val cells = tr.select("th, td").map {
+                        it.text().replace(Regex("\\s+"), " ").trim()
+                    }
+                    if (cells.any { it.isNotBlank() }) {
+                        sb.append(cells.joinToString(" | ")).append('\n')
+                    }
+                }
+                newline()
+                return
+            }
             val block = tag in BLOCK_TAGS
             if (block) newline()
             for (c in n.childNodes()) walk(c)

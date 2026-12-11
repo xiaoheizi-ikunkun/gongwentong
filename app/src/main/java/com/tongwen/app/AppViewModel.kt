@@ -375,7 +375,10 @@ class AppViewModel : ViewModel() {
         chatError = null
         fromDetail = null
         overlay = Overlay.Chat(s)
-        if (s.isBatch) tab = 1
+        if (s.isBatch) {
+            tab = 1
+            batchShowSetup = false
+        }
     }
 
     fun renameSession(s: Session, title: String) {
@@ -413,6 +416,7 @@ class AppViewModel : ViewModel() {
         scanState = ScanState.Idle
         chatError = null
         overlay = null
+        batchShowSetup = true
     }
 
     fun send(text: String) {
@@ -519,6 +523,12 @@ class AppViewModel : ViewModel() {
 
     // ---------------- 相关度扫描 ----------------
     var scanState by mutableStateOf<ScanState>(ScanState.Idle)
+
+    /**
+     * AI 速览这一页当前显示"扫描配置"还是"上次的对话"。
+     * 与 active 分开：从底部导航进来永远先看到扫描页，点会话列表才进对话。
+     */
+    var batchShowSetup by mutableStateOf(true)
     var hits by mutableStateOf<List<Hit>>(emptyList())
         private set
     var scanWindow by mutableStateOf(TimeWindow(7))
@@ -582,6 +592,7 @@ class AppViewModel : ViewModel() {
                 s.messages.add(Msg("assistant", greeting))
                 App.db.addMessage(s.id, "assistant", greeting)
                 active = s
+                batchShowSetup = false
             } catch (e: Exception) {
                 scanState = ScanState.Error(e.message ?: "扫描失败")
             }

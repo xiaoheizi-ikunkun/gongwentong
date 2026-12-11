@@ -37,16 +37,55 @@ object Doc {
     }
 
     private fun docx(bytes: ByteArray): String? {
-        val xml = entry(bytes, "word/document.xml") ?: return null
-        val s = xml.toString(Charsets.UTF_8)
-            .replace("</w:p>", "</w:p>\n")
-            .replace("<w:br/>", "\n")
-            .replace("<w:tab/>", "\t")
-        return unescape(s.replace(Regex("<[^>]+>"), ""))
+        val xml = entry(bytes, "word/document.xml")?.toString(Charsets.UTF_8) ?: return null
+
+        // 表格必须单独还原：直接把 <w:tc> 的标签删掉，一排单元格会粘成一行天书。
+        // 这里先把所有 <w:tbl> 抠出来按「行 / 单元格」拼，剩下的按段落走原逻辑。
+        val sb = StringBuilder(xml.length / 3)
+        var idx = 0
+        for (tbl in Regex("<w:tbl(?:\\s[^>]*)?>.*?</w:tbl>", RegexOption.DOT_MATCHES_ALL).findAll(xml)) {
+            sb.append(paragraphs(xml.substring(idx, tbl.range.first)))
+            sb.append(table(tbl.value))
+            idx = tbl.range.last + 1
+        }
+        sb.append(paragraphs(xml.substring(idx)))
+
+        return sb.toString()
             .replace(Regex("[ \\t]+"), " ")
             .replace(Regex(" *\\n *"), "\n")
             .replace(Regex("\\n{3,}"), "\n\n")
             .trim()
+    }
+
+    /** 表格之外的部分：段末换行、制表符与换行符还原，然后去标签 */
+    private fun paragraphs(xml: String): String {
+        val s = xml
+            .replace("</w:p>", "</w:p>\n")
+            .replace("<w:br/>", "\n")
+            .replace("<w:tab/>", "\t")
+        return unescape(s.replace(Regex("<[^>]+>"), ""))
+    }
+
+    /** 一个 <w:tbl>：每行一条，单元格之间用 " | " 隔开 */
+    private fun table(tbl: String): String {
+        val sb = StringBuilder()
+        for (tr in Regex("<w:tr(?:\\s[^>]*)?>(.*?)</w:tr>", RegexOption.DOT_MATCHES_ALL).findAll(tbl)) {
+            val cells = Regex("<w:tc(?:\\s[^>]*)?>(.*?)</w:tc>", RegexOption.DOT_MATCHES_ALL)
+                .findAll(tr.groupValues[1])
+                .map { tc ->
+                    val inner = tc.groupValues[1]
+                        .replace("<w:br/>", " ")
+                        .replace("</w:p>", " ")
+                    unescape(inner.replace(Regex("<[^>]+>"), ""))
+                        .replace(Regex("\\s+"), " ")
+                        .trim()
+                }
+                .toList()
+            if (cells.any { it.isNotBlank() }) {
+                sb.append(cells.joinToString(" | ")).append('\n')
+            }
+        }
+        return sb.toString()
     }
 
     private fun xlsx(bytes: ByteArray): String? {
@@ -54,7 +93,7 @@ object Doc {
         entry(bytes, "xl/sharedStrings.xml")?.let { b ->
             val s = b.toString(Charsets.UTF_8)
             for (si in Regex("<si>(.*?)</si>", RegexOption.DOT_MATCHES_ALL).findAll(s)) {
-                val t = Regex("<t[^>]*>(.*?)</t>", RegexOption.DOT_MATCHES_ALL)
+                val t = Regex("<t(?:\\s[^>]*)?>(.*?)</t>", RegexOption.DOT_MATCHES_ALL)
                     .findAll(si.groupValues[1])
                     .joinToString("") { it.groupValues[1] }
                 shared.add(unescape(t))
@@ -67,12 +106,12 @@ object Doc {
 
         for (row in Regex("<row[^>]*>(.*?)</row>", RegexOption.DOT_MATCHES_ALL).findAll(s)) {
             val cells = ArrayList<String>()
-            for (c in Regex("<c[^>]*>(.*?)</c>", RegexOption.DOT_MATCHES_ALL).findAll(row.groupValues[1])) {
+            for (c in Regex("<c(?:\\s[^>]*)?>(.*?)</c>", RegexOption.DOT_MATCHES_ALL).findAll(row.groupValues[1])) {
                 val head = c.groupValues[0].substringBefore('>')
                 val inner = c.groupValues[1]
                 val v = Regex("<v>(.*?)</v>", RegexOption.DOT_MATCHES_ALL)
                     .find(inner)?.groupValues?.get(1)
-                val inline = Regex("<t[^>]*>(.*?)</t>", RegexOption.DOT_MATCHES_ALL)
+                val inline = Regex("<t(?:\\s[^>]*)?>(.*?)</t>", RegexOption.DOT_MATCHES_ALL)
                     .find(inner)?.groupValues?.get(1)
                 val cell = when {
                     head.contains("t=\"s\"") && v != null ->
@@ -83,7 +122,7 @@ object Doc {
                 }
                 cells.add(cell)
             }
-            if (cells.any { it.isNotBlank() }) sb.append(cells.joinToString("\t")).append('\n')
+            if (cells.any { it.isNotBlank() }) sb.append(cells.joinToString(" | ")).append('\n')
         }
         return sb.toString().trim()
     }
