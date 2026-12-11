@@ -269,7 +269,9 @@ class AppViewModel : ViewModel() {
     /** 用户手动「读取」的附件全文，非空时详情页切成阅读器 */
     var attachView by mutableStateOf<AttachView?>(null)
         private set
-    var attachReading by mutableStateOf<String?>(null)
+    /** 正在读取的附件（按 url 记，附件重名也不会串） */
+    var attachLoading by mutableStateOf<Set<String>>(emptySet())
+        private set
 
     private val detailCache = HashMap<Int, Detail>()
     private val sourceCache = HashMap<Int, String>()
@@ -310,24 +312,59 @@ class AppViewModel : ViewModel() {
         return d
     }
 
-    fun readAttach(a: com.tongwen.app.data.Attach, forAi: Boolean) {
-        val n = currentDetail ?: return
-        attachReading = a.name
-        attachMsg = null
+    fun readAttach(a: com.tongwen.app.data.Attach, forAi: Boolean = true) {
+        val n = currentDetail
+        if (n == null) {
+            toast("页面还没加载完，稍等一下再点")
+            return
+        }
+        // 已知读不了的格式就别下载了：附件动辄几 MB，等半分钟再报错最像"没反应"
+        val lower = a.name.lowercase()
+        when {
+            lower.endsWith(".pdf") -> {
+                toast("PDF 不能在应用内解析，点旁边的「下载」用系统应用打开")
+                return
+            }
+
+            lower.endsWith(".doc") || lower.endsWith(".xls") || lower.endsWith(".wps") -> {
+                toast("旧版 Office 格式读不了，点「下载」后用 WPS 打开")
+                return
+            }
+
+            lower.endsWith(".zip") || lower.endsWith(".rar") || lower.endsWith(".7z") -> {
+                toast("这是压缩包，点「下载」再说")
+                return
+            }
+        }
+        if (a.url in attachLoading) {
+            toast("《${a.name}》正在读，稍等")
+            return
+        }
+        attachLoading = attachLoading + a.url
+        attachMsg = "正在读取《${a.name}》…"
         viewModelScope.launch {
             try {
-                val text = withContext(Dispatchers.IO) {
-                    val bytes = Net.download(a.url, n.url)
-                    Doc.extract(bytes, a.name) ?: throw RuntimeException(unsupported(a.name))
+                val ex = withContext(Dispatchers.IO) {
+                    Doc.extract(Net.download(a.url, n.url), a.name)
+                        ?: throw RuntimeException(unsupported(a.name))
                 }
-                attachView = AttachView(a.name, text)
-                attachMsg = "《${a.name}》已读取，共 ${text.length} 字"
+                attachView = AttachView(a.name, ex.text, ex.blocks)
+                attachMsg = "《${a.name}》已读取，共 ${ex.text.length} 字"
                 sourceCache.remove(n.id)  // 正文缓存作废，下次提问会带上这份附件
             } catch (e: Exception) {
-                attachMsg = "读取失败：" + (e.message ?: "未知错误")
+                // 多个附件时提示会落在列表最下面，屏幕上根本看不到，所以再弹一次
+                val msg = "《${a.name}》读取失败：" + (e.message ?: "网络异常")
+                attachMsg = msg
+                toast(msg)
             } finally {
-                attachReading = null
+                attachLoading = attachLoading - a.url
             }
+        }
+    }
+
+    private fun toast(msg: String) {
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            android.widget.Toast.makeText(App.ctx, msg, android.widget.Toast.LENGTH_LONG).show()
         }
     }
 
@@ -485,7 +522,7 @@ class AppViewModel : ViewModel() {
         for (a in picks) {
             if (budget <= 800) break
             val text = runCatching {
-                Doc.extract(Net.download(a.url, n.url), a.name)
+                Doc.extract(Net.download(a.url, n.url), a.name)?.text
             }.getOrNull()
             if (text.isNullOrBlank()) continue
             val piece = Prompts.clamp(text, minOf(budget, 12_000))

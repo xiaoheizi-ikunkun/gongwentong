@@ -74,7 +74,8 @@ object Parser {
             ?: doc.selectFirst("#vsb_content")
             ?: doc.selectFirst("div.neirong")
 
-        val content = if (body != null) toText(body) else ""
+        val blocks = if (body != null) toBlocks(body) else emptyList()
+        val content = Blocks.toPlain(blocks)
 
         val attaches = ArrayList<Attach>()
         val seen = HashSet<String>()
@@ -85,58 +86,97 @@ object Parser {
             attaches.add(Attach(name, abs))
         }
 
-        return Detail(title = title, meta = meta, content = content, attaches = attaches)
+        return Detail(
+            title = title,
+            meta = meta,
+            content = content,
+            attaches = attaches,
+            blocks = blocks,
+        )
     }
 
-    /** 把 HTML 正文转成保留段落结构的纯文本 */
-    fun toText(root: Element): String {
-        val sb = StringBuilder(4096)
+    /** 纯文本版正文（给 AI） */
+    fun toText(root: Element): String = Blocks.toPlain(toBlocks(root))
 
-        fun newline() {
-            if (sb.isEmpty()) return
-            if (sb[sb.length - 1] != '\n') sb.append('\n')
+    /**
+     * 正文拆成「段落 / 表格」两种片段。
+     *
+     * 表格不再拍扁成一行：一行的 9 个 <td> 首尾相接，手机上折行后表头和数据完全对不上。
+     */
+    fun toBlocks(root: Element): List<Block> {
+        val out = ArrayList<Block>()
+        val buf = StringBuilder()
+
+        fun flush() {
+            val t = tidy(buf.toString())
+            if (t.isNotBlank()) out.add(Block.Para(t))
+            buf.setLength(0)
         }
 
         fun walk(n: Node) {
             if (n is TextNode) {
-                sb.append(n.text())
+                buf.append(n.text())
                 return
             }
             if (n !is Element) return
             val tag = n.tagName().lowercase()
             if (tag == "script" || tag == "style") return
             if (tag == "br") {
-                newline()
+                buf.append('\n')
                 return
             }
-            // 表格单独还原：按行拼、单元格用 " | " 分开。
-            // 交给下面的通用遍历的话，一行的每个 <td> 会首尾相接连成一串，完全没法读。
+            if (tag == "img") {
+                // 公文正文里红头、公章都是图片，直接跳过会让正文突然缺一段，留个记号
+                buf.append("[图片]")
+                return
+            }
             if (tag == "table") {
-                newline()
-                for (tr in n.select("tr")) {
-                    val cells = tr.select("th, td").map {
-                        it.text().replace(Regex("\\s+"), " ").trim()
-                    }
-                    if (cells.any { it.isNotBlank() }) {
-                        sb.append(cells.joinToString(" | ")).append('\n')
-                    }
-                }
-                newline()
+                flush()
+                val rows = rowsOf(n)
+                if (rows.isNotEmpty()) out.add(Block.Tbl(rows))
                 return
             }
+            // th/td 不应该单独出现在这里，交给 table 分支统一处理
+            if (tag == "td" || tag == "th" || tag == "tr" || tag == "tbody" || tag == "thead") return
             val block = tag in BLOCK_TAGS
-            if (block) newline()
+            if (block) flush()
             for (c in n.childNodes()) walk(c)
-            if (block) newline()
+            if (block) flush()
         }
 
         walk(root)
+        flush()
+        return out
+    }
 
-        return sb.toString()
-            .replace('\u00a0', ' ')
+    /** 取一个 <table> 的行列，colspan 用空格补齐保证列对齐；嵌套表里的行不算在内 */
+    private fun rowsOf(t: Element): List<List<String>> {
+        val rows = ArrayList<List<String>>()
+        for (tr in t.select("tr")) {
+            // 网页正文里也常见「表格套表格」做合并单元格，内层的 <tr> 不能被重复算进来，
+            // 否则一张 5 行的表会被读成几十行、列数全乱。
+            val owner = tr.parents().firstOrNull { it.tagName().equals("table", true) }
+            if (owner != null && owner !== t) continue
+
+            val cells = ArrayList<String>()
+            for (cell in tr.children()) {
+                val tag = cell.tagName().lowercase()
+                if (tag != "td" && tag != "th") continue
+                cells.add(tidy(cell.text().replace('\n', ' ')))
+                val span = cell.attr("colspan").toIntOrNull() ?: 1
+                for (i in 1 until span.coerceAtMost(12)) cells.add("")
+            }
+            if (cells.any { it.isNotBlank() }) rows.add(cells)
+        }
+        return rows
+    }
+
+    /** 收掉多余空白，但保留 <br> 造成的换行 */
+    private fun tidy(s: String): String {
+        val flat = Blocks.scrub(s)
             .replace(Regex("[ \\t]+"), " ")
             .replace(Regex(" *\\n *"), "\n")
-            .replace(Regex("\\n{3,}"), "\n\n")
-            .trim()
+            .replace(Regex("\\n{2,}"), "\n")
+        return flat.trim()
     }
 }

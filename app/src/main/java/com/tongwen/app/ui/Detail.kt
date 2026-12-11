@@ -40,6 +40,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.text.selection.SelectionContainer
 import com.tongwen.app.data.Attach
 import com.tongwen.app.data.AttachView
+import com.tongwen.app.data.Doc
 import com.tongwen.app.data.Notice
 
 fun openUrl(ctx: Context, url: String) {
@@ -149,12 +150,7 @@ fun DetailScreen(vm: AppViewModel, n: Notice) {
                 }
 
                 d != null -> SelectionContainer {
-                    Text(
-                        text = d.content,
-                        fontSize = 15.sp,
-                        lineHeight = 26.sp,
-                        color = cs.onSurface,
-                    )
+                    BlockList(blocks = d.blocks, fallback = d.content)
                 }
             }
 
@@ -222,7 +218,7 @@ fun DetailScreen(vm: AppViewModel, n: Notice) {
 private fun AttachRow(vm: AppViewModel, a: Attach) {
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
-    val reading = vm.attachReading == a.name
+    val reading = a.url in vm.attachLoading
     Row(
         Modifier
             .fillMaxWidth()
@@ -239,9 +235,16 @@ private fun AttachRow(vm: AppViewModel, a: Attach) {
         )
         Spacer(Modifier.width(8.dp))
         if (reading) {
-            CircularProgressIndicator(Modifier.width(16.dp).height(16.dp), strokeWidth = 2.dp)
+            Text("读取中", fontSize = 11.5.sp, color = cs.primary)
+            CircularProgressIndicator(
+                Modifier.padding(start = 6.dp).width(15.dp).height(15.dp),
+                strokeWidth = 2.dp,
+            )
         } else {
-            TextButton(onClick = { vm.readAttach(a, true) }) { Text("读取", fontSize = 12.sp) }
+            // PDF / 旧版 Office 读不了，就不给「读取」按钮，省得点了以为是没反应
+            if (Doc.canRead(a.name)) {
+                TextButton(onClick = { vm.readAttach(a) }) { Text("读取", fontSize = 12.sp) }
+            }
             TextButton(onClick = { openUrl(ctx, a.url) }) { Text("下载", fontSize = 12.sp) }
         }
     }
@@ -276,11 +279,11 @@ private fun AttachReader(vm: AppViewModel, v: AttachView) {
                 modifier = Modifier.padding(top = 3.dp, bottom = 12.dp),
             )
             SelectionContainer {
-                Text(
-                    text = v.text,
+                BlockList(
+                    blocks = v.blocks,
+                    fallback = v.text,
                     fontSize = 13.5.sp,
                     lineHeight = 23.sp,
-                    color = cs.onSurface,
                 )
             }
             Spacer(Modifier.height(24.dp))

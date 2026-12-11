@@ -17,14 +17,23 @@ data class Notice(
 
 data class Attach(val name: String, val url: String)
 
-/** 用户手动读取出来的附件全文（给阅读器用，也给 AI 的上下文用） */
-data class AttachView(val name: String, val text: String)
+/**
+ * 用户手动读取出来的附件：text 给 AI 当上下文，blocks 给阅读器渲染（表格画成表格）
+ */
+data class AttachView(
+    val name: String,
+    val text: String,
+    val blocks: List<Block> = emptyList(),
+)
 
 data class Detail(
     val title: String,
     val meta: String,
+    /** 纯文本版正文，喂给 AI */
     val content: String,
     val attaches: List<Attach>,
+    /** 结构化版正文，界面上渲染用 */
+    val blocks: List<Block> = emptyList(),
 )
 
 data class Config(
