@@ -58,7 +58,7 @@ apk/
 
 ```bash
 gradle assembleDebug          # 调试包，装手机上直接跑
-gradle assembleRelease        # 需要设置 KEYSTORE_PATH 等环境变量，见发布指南
+gradle assembleRelease        # 需要自备签名证书，通过 KEYSTORE_PATH / KEY_ALIAS 等环境变量配置
 ```
 
 只改文案 / 提示词的话，主要看这三个文件：
