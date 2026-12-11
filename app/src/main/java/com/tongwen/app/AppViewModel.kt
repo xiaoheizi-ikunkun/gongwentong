@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import com.tongwen.app.ai.Check
 import com.tongwen.app.ai.Llm
 import com.tongwen.app.ai.Prompts
+import com.tongwen.app.data.AttachView
 import com.tongwen.app.data.Config
 import com.tongwen.app.data.Dates
 import com.tongwen.app.data.Depts
@@ -58,7 +59,10 @@ class AppViewModel : ViewModel() {
     }
 
     // ---------------- 导航 ----------------
-    var tab by mutableStateOf(0)          // 0 首页 1 总AI 2 设置
+    /** 底部导航：0 首页 / 1 AI 速览 / 2 设置 */
+    var tab by mutableStateOf(0)
+    /** 首页内部的页签：0 校级通知 / 1 我的学院 / 2 其他学院（跟底部导航是两个独立状态） */
+    var bucket by mutableStateOf(0)
     var overlay by mutableStateOf<Overlay?>(null)
 
     fun openDetail(n: Notice) {
@@ -97,43 +101,126 @@ class AppViewModel : ViewModel() {
 
     private var booted = false
 
+    /** 首页一次调多少页、库里最多留多少条 */
+    private val firstRunPages = 20
+    private val incrPages = 5
+
+    /** 已经翻到第几页 / 全站共几页（存进 DB，重启不回退） */
+    var pagesDone by mutableStateOf(0)
+        private set
+    var pagesTotal by mutableStateOf(788)
+        private set
+
+    /** 正在往前翻历史 */
+    var loadingPages by mutableStateOf(false)
+        private set
+    var pageMsg by mutableStateOf("")
+    private var stopFlag = false
+
     fun boot() {
         if (booted) return
         booted = true
-        feed = App.db.loadNotices(800)
+        feed = App.db.loadNotices()
+        pagesDone = App.db.getMetaInt("pages_done", 0)
+        pagesTotal = App.db.getMetaInt("total_pages", 788)
         lastSync = App.prefs.lastSync()
         sessions.addAll(App.db.listSessions())
         sync()
     }
 
     fun sync() {
-        if (syncing) return
+        if (syncing || loadingPages) return
         syncing = true
-        syncMsg = "正在检查更新…"
+        val firstRun = App.db.maxId() == 0
+        syncMsg = if (firstRun) "首次加载，正在拉取 $firstRunPages 页…" else "正在检查更新…"
         viewModelScope.launch {
             try {
-                val pair = withContext(Dispatchers.IO) { fetchIncremental() }
+                val pair = withContext(Dispatchers.IO) {
+                    fetchIncremental(firstRun) { p, m, n ->
+                        if (firstRun) syncMsg = "首次加载 第 $p/$m 页 · 已抓 $n 条"
+                    }
+                }
                 feed = pair.second
+                pagesDone = App.db.getMetaInt("pages_done", pagesDone)
+                pagesTotal = App.db.getMetaInt("total_pages", pagesTotal)
                 lastSync = System.currentTimeMillis()
                 App.prefs.setLastSync(lastSync)
-                syncMsg = if (pair.first > 0) "新增 ${pair.first} 条" else "已是最新"
+                syncMsg = if (pair.first > 0) "新增 ${pair.first} 条 · 共 ${feed.size} 条" else "已是最新"
             } catch (e: Exception) {
                 syncMsg = "更新失败：" + (e.message ?: "网络异常")
-                if (feed.isEmpty()) feed = App.db.loadNotices(800)
+                if (feed.isEmpty()) feed = App.db.loadNotices()
             } finally {
                 syncing = false
             }
         }
     }
 
-    private fun fetchIncremental(): Pair<Int, List<Notice>> {
+    /** 接着上一页继续往前翻，pages 页；all=true 时一直翻到底 */
+    fun loadMore(pages: Int = 20) {
+        if (loadingPages) {
+            stopFlag = true
+            return
+        }
+        deepLoad(pages, false)
+    }
+
+    fun loadMoreAll() {
+        if (loadingPages) {
+            stopFlag = true
+            return
+        }
+        deepLoad(0, true)
+    }
+
+    private fun deepLoad(pages: Int, all: Boolean) {
+        if (syncing) return
+        loadingPages = true
+        stopFlag = false
+        viewModelScope.launch {
+            var added = 0
+            try {
+                var p = (if (pagesDone < 1) 1 else pagesDone + 1)
+                val end = if (all) pagesTotal else minOf(pagesDone + pages, pagesTotal)
+                var sinceReload = 0
+                while (p <= end && !stopFlag) {
+                    val html = withContext(Dispatchers.IO) { Net.getText(Net.listUrl(p, pagesTotal)) }
+                    val tp = withContext(Dispatchers.IO) { Parser.totalPages(html) }
+                    if (tp > 0) pagesTotal = tp
+                    val items = withContext(Dispatchers.IO) { Parser.parseList(html) }
+                    if (items.isEmpty()) break
+                    added += withContext(Dispatchers.IO) { App.db.saveNotices(items) }
+                    pagesDone = p
+                    withContext(Dispatchers.IO) { App.db.setMeta("pages_done", p.toString()) }
+                    pageMsg = "第 $p / $pagesTotal 页 · 本次新增 $added 条"
+                    sinceReload++
+                    if (sinceReload >= 5) {
+                        sinceReload = 0
+                        feed = withContext(Dispatchers.IO) { App.db.loadNotices() }
+                    }
+                    p++
+                    if (p <= end && !stopFlag) delay(400)
+                }
+                feed = withContext(Dispatchers.IO) { App.db.loadNotices() }
+                pageMsg = if (stopFlag) "已停在 $pagesDone / $pagesTotal 页" else "已加载到 $pagesDone / $pagesTotal 页"
+            } catch (e: Exception) {
+                pageMsg = "加载失败：" + (e.message ?: "网络异常")
+            } finally {
+                loadingPages = false
+                stopFlag = false
+            }
+        }
+    }
+
+    private fun fetchIncremental(firstRun: Boolean, onPage: (Int, Int, Int) -> Unit): Pair<Int, List<Notice>> {
         val cachedMax = App.db.maxId()
-        var totalPages = 788
+        var totalPages = App.db.getMetaInt("total_pages", 788)
+        if (totalPages < 2) totalPages = 788
         var page = 1
-        // 首次运行抓 6 页建立基线，之后只抓新增
-        val maxPages = if (cachedMax == 0) 6 else 5
+        val maxPages = if (firstRun) firstRunPages else incrPages
+        val cap = if (firstRun) firstRunPages * 20 else 140
         val buf = ArrayList<Notice>()
         var stop = false
+        var deepest = App.db.getMetaInt("pages_done", 0)
 
         while (page <= maxPages && !stop) {
             val html = Net.getText(Net.listUrl(page, totalPages))
@@ -142,13 +229,18 @@ class AppViewModel : ViewModel() {
             val items = Parser.parseList(html)
             if (items.isEmpty()) break
             buf.addAll(items)
-            if (cachedMax > 0 && items.any { it.id <= cachedMax }) stop = true
-            if (buf.size >= 140) stop = true
+            deepest = maxOf(deepest, page)
+            onPage(page, maxPages, buf.size)
+            if (!firstRun && cachedMax > 0 && items.any { it.id <= cachedMax }) stop = true
+            if (buf.size >= cap) stop = true
             page++
-            if (!stop) Thread.sleep(450)
+            if (!stop) Thread.sleep(if (firstRun) 240 else 450)
         }
         val added = App.db.saveNotices(buf)
-        return added to App.db.loadNotices(800)
+        if (deepest < 1) deepest = maxOf(1, page - 1)
+        App.db.setMeta("pages_done", deepest.toString())
+        App.db.setMeta("total_pages", totalPages.toString())
+        return added to App.db.loadNotices()
     }
 
     /** 0 校级 / 1 我的学院 / 2 其他学院 */
@@ -171,6 +263,9 @@ class AppViewModel : ViewModel() {
     var detailError by mutableStateOf<String?>(null)
         private set
     var attachMsg by mutableStateOf<String?>(null)
+    /** 用户手动「读取」的附件全文，非空时详情页切成阅读器 */
+    var attachView by mutableStateOf<AttachView?>(null)
+        private set
     var attachReading by mutableStateOf<String?>(null)
 
     private val detailCache = HashMap<Int, Detail>()
@@ -222,6 +317,7 @@ class AppViewModel : ViewModel() {
                     val bytes = Net.download(a.url, n.url)
                     Doc.extract(bytes, a.name) ?: throw RuntimeException(unsupported(a.name))
                 }
+                attachView = AttachView(a.name, text)
                 attachMsg = "《${a.name}》已读取，共 ${text.length} 字"
                 sourceCache.remove(n.id)  // 正文缓存作废，下次提问会带上这份附件
             } catch (e: Exception) {
@@ -230,6 +326,10 @@ class AppViewModel : ViewModel() {
                 attachReading = null
             }
         }
+    }
+
+    fun closeAttach() {
+        attachView = null
     }
 
     private fun unsupported(name: String): String {

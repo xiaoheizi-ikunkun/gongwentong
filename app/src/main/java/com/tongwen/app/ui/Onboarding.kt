@@ -46,7 +46,7 @@ fun OnboardingScreen(vm: AppViewModel) {
             .padding(horizontal = 20.dp)
     ) {
         Spacer(Modifier.height(52.dp))
-        Text("通文", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = cs.primary)
+        Text("深技大公文通", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = cs.primary)
         Text(
             "公文通里，跟我有关的那几条",
             fontSize = 13.5.sp,

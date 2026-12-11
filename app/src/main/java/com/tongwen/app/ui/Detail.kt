@@ -36,7 +36,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.selection.SelectionContainer
 import com.tongwen.app.AppViewModel
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.text.selection.SelectionContainer
 import com.tongwen.app.data.Attach
+import com.tongwen.app.data.AttachView
 import com.tongwen.app.data.Notice
 
 fun openUrl(ctx: Context, url: String) {
@@ -55,16 +58,19 @@ fun DetailScreen(vm: AppViewModel, n: Notice) {
     val ctx = LocalContext.current
     val d = vm.detailData
 
+    // 用户在读附件全文时，整页让给阅读器
+    val reading = vm.attachView
+    if (reading != null) {
+        AttachReader(vm, reading)
+        return
+    }
+
     Column(
         Modifier
             .fillMaxSize()
             .background(cs.background)
     ) {
-        TopBar(title = "原文", onBack = { vm.back() }) {
-            TextButton(onClick = { openUrl(ctx, n.url) }) {
-                Text("浏览器", fontSize = 13.sp)
-            }
-        }
+        TopBar(title = "原文", onBack = { vm.back() })
 
         Column(
             Modifier
@@ -163,7 +169,7 @@ fun DetailScreen(vm: AppViewModel, n: Notice) {
                     modifier = Modifier.padding(top = 14.dp, bottom = 4.dp),
                 )
                 Text(
-                    "规则类、数据类附件 AI 会读；申请表、汇总表这类只给下载",
+                    "点「读取」可以直接在应用里看附件内容；PDF 和旧版 doc/xls 只能下载",
                     fontSize = 11.5.sp,
                     color = cs.onSurfaceVariant,
                 )
@@ -237,6 +243,47 @@ private fun AttachRow(vm: AppViewModel, a: Attach) {
         } else {
             TextButton(onClick = { vm.readAttach(a, true) }) { Text("读取", fontSize = 12.sp) }
             TextButton(onClick = { openUrl(ctx, a.url) }) { Text("下载", fontSize = 12.sp) }
+        }
+    }
+}
+
+/** 附件全文阅读器：手动点「读取」后进来，长文可滚动、可选中复制 */
+@Composable
+private fun AttachReader(vm: AppViewModel, v: AttachView) {
+    val cs = MaterialTheme.colorScheme
+    BackHandler { vm.closeAttach() }
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(cs.background)
+    ) {
+        TopBar(title = v.name, onBack = { vm.closeAttach() })
+        Column(
+            Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+        ) {
+            Text(
+                "附件全文 · 共 ${v.text.length} 字",
+                fontSize = 11.5.sp,
+                color = cs.onSurfaceVariant,
+            )
+            Text(
+                "长按可以选中复制。问 AI 时这段内容也会一起给它看。",
+                fontSize = 11.sp,
+                color = cs.outline,
+                modifier = Modifier.padding(top = 3.dp, bottom = 12.dp),
+            )
+            SelectionContainer {
+                Text(
+                    text = v.text,
+                    fontSize = 13.5.sp,
+                    lineHeight = 23.sp,
+                    color = cs.onSurface,
+                )
+            }
+            Spacer(Modifier.height(24.dp))
         }
     }
 }

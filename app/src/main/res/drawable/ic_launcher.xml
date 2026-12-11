@@ -1,25 +1,46 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 图标：一本向两侧摊开的书 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
 
+    <!-- 底板 -->
     <path
         android:fillColor="#1F4E79"
-        android:pathData="M20,4 L88,4 A16,16 0 0 1 104,20 L104,88 A16,16 0 0 1 88,104 L20,104 A16,16 0 0 1 4,88 L4,20 A16,16 0 0 1 20,4 Z" />
+        android:pathData="M22,4 L86,4 A18,18 0 0 1 104,22 L104,86 A18,18 0 0 1 86,104 L22,104 A18,18 0 0 1 4,86 L4,22 A18,18 0 0 1 22,4 Z" />
 
+    <!-- 左半边书页 -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M34,26 L66,26 L78,38 L78,82 L34,82 Z" />
+        android:pathData="M52,33 C45,27.5 36,25.5 26,27 L26,76 C36,74.5 45,77 52,83 Z" />
 
+    <!-- 右半边书页 -->
     <path
-        android:fillColor="#BFD4E8"
-        android:pathData="M66,26 L78,38 L66,38 Z" />
+        android:fillColor="#FFFFFF"
+        android:pathData="M56,33 C63,27.5 72,25.5 82,27 L82,76 C72,74.5 63,77 56,83 Z" />
 
+    <!-- 书脊 -->
+    <path
+        android:strokeColor="#BFD4E8"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="round"
+        android:pathData="M54,34.5 L54,81.5" />
+
+    <!-- 右页的三行字 -->
     <path
         android:strokeColor="#1F4E79"
-        android:strokeWidth="4"
+        android:strokeWidth="2.4"
         android:strokeLineCap="round"
-        android:pathData="M44,48 L68,48 M44,58 L68,58 M44,68 L58,68" />
+        android:strokeAlpha="0.55"
+        android:pathData="M63,44 L75,43 M63,53 L75,52 M63,62 L70,61.5" />
+
+    <!-- 左页的两行字，淡一点 -->
+    <path
+        android:strokeColor="#1F4E79"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:strokeAlpha="0.35"
+        android:pathData="M33,44 L45,43.5 M33,53 L45,52.5" />
 </vector>

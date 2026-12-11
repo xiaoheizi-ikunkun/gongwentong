@@ -49,17 +49,17 @@ fun HomeScreen(vm: AppViewModel) {
         HomeHeader(vm)
         BucketTabs(vm)
 
-        val list = remember(vm.feed, vm.cfg, vm.tab) { vm.feedFor(vm.tab) }
+        val list = remember(vm.feed, vm.cfg, vm.tab, vm.bucket) { vm.feedFor(vm.bucket) }
 
         if (list.isEmpty()) {
             when {
-                vm.feed.isEmpty() && vm.syncing -> Box(
+                vm.feed.isEmpty() && (vm.syncing || vm.loadingPages) -> Box(
                     Modifier.fillMaxSize(), contentAlignment = Alignment.Center
                 ) { CircularProgressIndicator() }
 
                 vm.feed.isEmpty() -> Empty("还没拉到通知", vm.syncMsg.ifBlank { "下拉刷新或点右上角重试" })
 
-                vm.tab == 1 -> Empty(
+                vm.bucket == 1 -> Empty(
                     "「我的学院」还是空的",
                     "点右上角头像去设置里选一下学院（可以多选）",
                 )
@@ -75,6 +75,7 @@ fun HomeScreen(vm: AppViewModel) {
                 items(list, key = { it.id }) { n ->
                     NoticeRow(vm, n, onClick = { vm.openDetail(n) })
                 }
+                item { LoadMoreBar(vm) }
             }
         }
     }
@@ -93,7 +94,7 @@ private fun HomeHeader(vm: AppViewModel) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("通文", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = cs.onSurface)
+                    Text("深技大公文通", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = cs.onSurface)
                     Text(
                         text = when {
                             vm.syncing -> "正在检查更新…"
@@ -148,8 +149,8 @@ private fun BucketTabs(vm: AppViewModel) {
             } else names[i]
             Chip(
                 text = text + " " + counts[i],
-                selected = vm.tab == i,
-                onClick = { vm.tab = i },
+                selected = vm.bucket == i,
+                onClick = { vm.bucket = i },
                 modifier = Modifier.weight(1f),
             )
         }
@@ -223,4 +224,67 @@ fun scoreColor(score: Int): Color = when {
     score >= 80 -> Color(0xFFC0392B)
     score >= 60 -> Color(0xFFB9770E)
     else -> Color(0xFF5A6068)
+}
+
+/** 列表底部：往前翻历史的入口 */
+@Composable
+private fun LoadMoreBar(vm: AppViewModel) {
+    val cs = MaterialTheme.colorScheme
+    val busy = vm.loadingPages
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp, bottom = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = if (busy) vm.pageMsg.ifBlank { "正在往前翻…" }
+            else "已翻到 ${vm.pagesDone} / ${vm.pagesTotal} 页 · 共 ${vm.feed.size} 条",
+            fontSize = 11.5.sp,
+            color = cs.onSurfaceVariant,
+        )
+        if (vm.pagesDone < vm.pagesTotal) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (busy) {
+                    Chip(
+                        text = "停下来",
+                        selected = false,
+                        onClick = { vm.loadMore(20) },
+                        modifier = Modifier.weight(1f),
+                    )
+                } else {
+                    Chip(
+                        text = "再往前翻 20 页",
+                        selected = false,
+                        onClick = { vm.loadMore(20) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    Chip(
+                        text = "一直翻到底",
+                        selected = false,
+                        onClick = { vm.loadMoreAll() },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            Text(
+                text = "全部约 ${vm.pagesTotal} 页、1.5 万条；翻到底大约要几分钟，慢慢攒到本地，以后都秒开",
+                fontSize = 10.5.sp,
+                color = cs.outline,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        } else {
+            Text(
+                text = "已经是全部历史了",
+                fontSize = 11.sp,
+                color = cs.outline,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+    }
 }

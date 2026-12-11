@@ -17,6 +17,9 @@ data class Notice(
 
 data class Attach(val name: String, val url: String)
 
+/** 用户手动读取出来的附件全文（给阅读器用，也给 AI 的上下文用） */
+data class AttachView(val name: String, val text: String)
+
 data class Detail(
     val title: String,
     val meta: String,

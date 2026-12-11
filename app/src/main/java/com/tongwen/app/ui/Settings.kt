@@ -1,8 +1,10 @@
 package com.tongwen.app.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,8 +17,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -41,6 +49,7 @@ import com.tongwen.app.AppViewModel
 import com.tongwen.app.BuildConfig
 import com.tongwen.app.data.Depts
 import com.tongwen.app.data.Preset
+import com.tongwen.app.data.Providers
 
 @Composable
 fun SettingsScreen(vm: AppViewModel) {
@@ -117,12 +126,46 @@ fun SettingsScreen(vm: AppViewModel) {
 
             // ---------- 模型 ----------
             CardBox {
-                SectionTitle("模型接入", "填 OpenAI 兼容接口，Key 只存在这台手机上")
+                SectionTitle("模型接入", "选一家服务商，贴个 Key 就能用；Key 加密存在这台手机上")
+                var providerOpen by remember { mutableStateOf(false) }
+                val cur = Providers.match(base)
+                PickerRow(
+                    label = "服务商",
+                    value = cur?.name ?: "自定义 / 其他",
+                    hint = cur?.note ?: "自己填接口地址",
+                    onClick = { providerOpen = true },
+                    modifier = Modifier.padding(top = 10.dp),
+                )
+                DropdownMenu(expanded = providerOpen, onDismissRequest = { providerOpen = false }) {
+                    for (p in Providers.all) {
+                        DropdownMenuItem(
+                            text = {
+                                Column {
+                                    Text(p.name, fontSize = 13.sp)
+                                    Text(p.note, fontSize = 11.sp, color = cs.onSurfaceVariant)
+                                }
+                            },
+                            onClick = {
+                                providerOpen = false
+                                base = p.baseUrl
+                                if (p.models.isNotEmpty()) model = p.models.first()
+                            },
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text("自定义 / 其他（手填地址和模型）", fontSize = 13.sp) },
+                        onClick = {
+                            providerOpen = false
+                            base = ""
+                        },
+                    )
+                }
+
                 OutlinedTextField(
                     value = base,
                     onValueChange = { base = it },
                     label = { Text("接口地址", fontSize = 12.sp) },
-                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                     singleLine = true,
                     textStyle = TextStyle(fontSize = 13.sp),
                     placeholder = { Text("https://api.deepseek.com/v1", fontSize = 12.sp) },
@@ -136,14 +179,42 @@ fun SettingsScreen(vm: AppViewModel) {
                     textStyle = TextStyle(fontSize = 13.sp),
                     visualTransformation = PasswordVisualTransformation(),
                 )
-                OutlinedTextField(
-                    value = model,
-                    onValueChange = { model = it },
-                    label = { Text("模型名", fontSize = 12.sp) },
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    singleLine = true,
-                    textStyle = TextStyle(fontSize = 13.sp),
-                    placeholder = { Text("deepseek-chat", fontSize = 12.sp) },
+
+                var modelOpen by remember { mutableStateOf(false) }
+                Box(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                    OutlinedTextField(
+                        value = model,
+                        onValueChange = { model = it },
+                        label = { Text("模型名", fontSize = 12.sp) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        textStyle = TextStyle(fontSize = 13.sp),
+                        placeholder = { Text("deepseek-chat", fontSize = 12.sp) },
+                        trailingIcon = {
+                            if (cur != null && cur.models.isNotEmpty()) {
+                                IconButton(onClick = { modelOpen = true }) {
+                                    Icon(Icons.Filled.ArrowDropDown, contentDescription = "选择模型")
+                                }
+                            }
+                        },
+                    )
+                    DropdownMenu(expanded = modelOpen, onDismissRequest = { modelOpen = false }) {
+                        for (m in cur?.models.orEmpty()) {
+                            DropdownMenuItem(
+                                text = { Text(m, fontSize = 13.sp) },
+                                onClick = {
+                                    modelOpen = false
+                                    model = m
+                                },
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = "下拉里没有的模型名也能直接手敲，填完点测试连接验证一下",
+                    fontSize = 10.5.sp,
+                    color = cs.outline,
+                    modifier = Modifier.padding(top = 6.dp),
                 )
 
                 Row(
@@ -206,7 +277,7 @@ fun SettingsScreen(vm: AppViewModel) {
                 vm = vm,
             )
             PresetEditor(
-                title = "总 AI 的常用指令",
+                title = "AI 速览的常用指令",
                 hint = "扫描后批量提问的快捷指令",
                 kind = "batch",
                 vm = vm,
@@ -230,7 +301,7 @@ fun SettingsScreen(vm: AppViewModel) {
             CardBox {
                 SectionTitle("关于", null)
                 Text(
-                    "通文 v" + BuildConfig.VERSION_NAME + "（课程设计作品）",
+                    "深技大公文通 v" + BuildConfig.VERSION_NAME + "（课程设计作品）",
                     fontSize = 12.5.sp,
                     color = cs.onSurface,
                     modifier = Modifier.padding(top = 8.dp),
@@ -396,6 +467,55 @@ private fun PresetEditor(title: String, hint: String, kind: String, vm: AppViewM
                 TextButton(onClick = { adding = true }) { Text("添加一条", fontSize = 12.5.sp) }
                 TextButton(onClick = { vm.restorePresets(kind) }) { Text("恢复默认", fontSize = 12.5.sp) }
             }
+        }
+    }
+}
+
+/** 一行"标签 + 当前值 + 下拉箭头"，点击弹菜单 */
+@Composable
+private fun PickerRow(
+    label: String,
+    value: String,
+    hint: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(10.dp),
+        color = cs.surface,
+        border = BorderStroke(1.dp, cs.outline),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(label, fontSize = 11.sp, color = cs.onSurfaceVariant)
+                Text(
+                    text = value,
+                    fontSize = 13.5.sp,
+                    color = cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!hint.isNullOrBlank()) {
+                    Text(
+                        text = hint,
+                        fontSize = 10.5.sp,
+                        color = cs.outline,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Icon(
+                imageVector = Icons.Filled.ArrowDropDown,
+                contentDescription = null,
+                tint = cs.onSurfaceVariant,
+            )
         }
     }
 }

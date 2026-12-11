@@ -67,7 +67,7 @@ private fun ScanSetup(vm: AppViewModel) {
             .fillMaxSize()
             .background(cs.background)
     ) {
-        TopBar(title = "总 AI")
+        TopBar(title = "AI 速览")
 
         Column(
             Modifier
@@ -279,7 +279,7 @@ private fun BatchChat(vm: AppViewModel, s: Session) {
             .background(cs.background)
     ) {
         TopBar(
-            title = "总 AI · " + (s.windowLabel.ifBlank { "对话" }),
+            title = "AI 速览 · " + (s.windowLabel.ifBlank { "对话" }),
         ) {
             TextButton(onClick = { showSessions = true }) {
                 Text("会话", fontSize = 13.sp)

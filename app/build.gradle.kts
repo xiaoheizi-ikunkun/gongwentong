@@ -75,6 +75,9 @@ android {
 
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
+    // 加密存储：AI 的 key/baseUrl 用它落盘（底层是 Android Keystore）
+    // MasterKey 是 1.1.x 才有的 API，1.0.0 只有已废弃的 MasterKeys，故用 1.1
+    implementation("androidx.security:security-crypto:1.1.0-alpha06")
     implementation("androidx.activity:activity-compose:1.9.2")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.6")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.6")

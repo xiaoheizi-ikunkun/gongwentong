@@ -1,12 +1,23 @@
 package com.tongwen.app.data
 
 import android.content.Context
+import android.content.SharedPreferences
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
 import org.json.JSONArray
 import org.json.JSONObject
 
 class Prefs private constructor(ctx: Context) {
 
-    private val sp = ctx.getSharedPreferences("tongwen", Context.MODE_PRIVATE)
+    /**
+     * 加密存储：AI 的 baseUrl / key / model 都落在这一份里。
+     *
+     * 密钥本身由 Android Keystore 保管（硬件支持的 TEE/StrongBox，取不出来），
+     * 所以 shared_prefs 里的值即使被拷走也是一串密文，换台机器解不开。
+     * 加密初始化失败（极少数机型 / 系统异常）时才退回普通 SharedPreferences，
+     * 保证应用还能用，不至于因为读不到配置就崩。
+     */
+    private val sp: SharedPreferences = openSecure(ctx)
 
     fun loadConfig(): Config = try {
         Config.from(JSONObject(sp.getString("config", "{}") ?: "{}"))
@@ -66,11 +77,52 @@ class Prefs private constructor(ctx: Context) {
     }
 
     companion object {
+        private const val LEGACY_FILE = "tongwen"
+        private const val SECURE_FILE = "tongwen_secure"
+
         @Volatile
         private var inst: Prefs? = null
 
         fun get(ctx: Context): Prefs = inst ?: synchronized(this) {
             inst ?: Prefs(ctx.applicationContext).also { inst = it }
+        }
+
+        private fun openSecure(ctx: Context): SharedPreferences {
+            val legacy = ctx.getSharedPreferences(LEGACY_FILE, Context.MODE_PRIVATE)
+            val secure = try {
+                val mk = MasterKey.Builder(ctx, MasterKey.DEFAULT_MASTER_KEY_ALIAS)
+                    .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                    .build()
+                EncryptedSharedPreferences.create(
+                    ctx,
+                    SECURE_FILE,
+                    mk,
+                    EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+                )
+            } catch (e: Exception) {
+                return legacy
+            }
+
+            // 从旧版本升上来：把明文配置搬进加密库，再把明文那份清空
+            if (secure.all.isEmpty()) {
+                val old = legacy.all
+                if (old.isNotEmpty()) {
+                    val ed = secure.edit()
+                    for ((k, v) in old) {
+                        when (v) {
+                            is String -> ed.putString(k, v)
+                            is Long -> ed.putLong(k, v)
+                            is Int -> ed.putInt(k, v)
+                            is Boolean -> ed.putBoolean(k, v)
+                            is Float -> ed.putFloat(k, v)
+                        }
+                    }
+                    ed.apply()
+                    legacy.edit().clear().apply()
+                }
+            }
+            return secure
         }
 
         fun defaults(kind: String): List<Preset> = if (kind == "batch") {

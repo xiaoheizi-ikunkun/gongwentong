@@ -72,7 +72,25 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "tongwen.db",
         }
     }
 
-    fun loadNotices(limit: Int = 800): List<Notice> {
+    // ---------- 进度标记（已翻到第几页 / 总页数） ----------
+
+    fun getMetaInt(key: String, def: Int): Int = getMeta(key)?.toIntOrNull() ?: def
+
+    fun getMeta(key: String): String? {
+        return readableDatabase.rawQuery("SELECT v FROM meta WHERE k=?", arrayOf(key)).use {
+            if (it.moveToFirst()) it.getString(0) else null
+        }
+    }
+
+    fun setMeta(key: String, value: String) {
+        val cv = ContentValues().apply {
+            put("k", key)
+            put("v", value)
+        }
+        writableDatabase.insertWithOnConflict("meta", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun loadNotices(limit: Int = 8000): List<Notice> {
         val out = ArrayList<Notice>()
         readableDatabase.rawQuery(
             "SELECT id,col_id,col_name,dept,title,date,url FROM notice " +

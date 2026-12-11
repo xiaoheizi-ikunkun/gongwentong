@@ -80,7 +80,7 @@ private fun BottomBar(vm: AppViewModel) {
                     modifier = Modifier.weight(1f),
                 )
                 BarItem(
-                    label = "总 AI",
+                    label = "AI 速览",
                     icon = Icons.Filled.Search,
                     selected = vm.tab == 1,
                     onClick = { vm.tab = 1 },
