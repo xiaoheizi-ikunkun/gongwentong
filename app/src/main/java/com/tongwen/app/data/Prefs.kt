@@ -20,7 +20,14 @@ class Prefs private constructor(ctx: Context) {
     private val sp: SharedPreferences = openSecure(ctx)
 
     fun loadConfig(): Config = try {
-        Config.from(JSONObject(sp.getString("config", "{}") ?: "{}"))
+        val raw = sp.getString("config", "{}") ?: "{}"
+        val o = JSONObject(raw)
+        val c = Config.from(o)
+        // 旧版本把退役的模型 ID 写进了本地：读的时候顺手换成现行名字并回写，
+        // 免得设置页一直显示 deepseek-chat 这种已经调不通的模型。
+        val saved = o.optString("model", "")
+        if (saved.isNotEmpty() && saved != c.model) saveConfig(c)
+        c
     } catch (e: Exception) {
         Config()
     }

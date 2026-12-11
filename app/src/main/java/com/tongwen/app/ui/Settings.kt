@@ -509,9 +509,9 @@ private fun PresetEditor(title: String, hint: String, kind: String, vm: AppViewM
     }
 }
 
-/** 一行"标签 + 当前值 + 下拉箭头"，点击弹菜单 */
+/** 一行"标签 + 当前值 + 下拉箭头"，点击弹菜单。引导页也复用。 */
 @Composable
-private fun PickerRow(
+internal fun PickerRow(
     label: String,
     value: String,
     hint: String?,

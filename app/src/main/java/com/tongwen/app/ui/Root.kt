@@ -34,7 +34,8 @@ fun Root(vm: AppViewModel) {
 
     LaunchedEffect(Unit) { vm.boot() }
 
-    if (!vm.cfg.onboarded) {
+    // 也拦住"点过跳过、学院还是空"的存量用户：直接送回引导，把身份和学院补齐
+    if (!vm.cfg.onboarded || vm.cfg.colleges.isEmpty()) {
         OnboardingScreen(vm)
         return
     }

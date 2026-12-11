@@ -31,9 +31,9 @@ data class Config(
     val colleges: List<String> = emptyList(),
     val primary: String = "",
     val identity: String = "本科生",
-    val baseUrl: String = "https://api.deepseek.com/v1",
+    val baseUrl: String = DEFAULT_BASE,
     val apiKey: String = "",
-    val model: String = "deepseek-chat",
+    val model: String = DEFAULT_MODEL,
     val onboarded: Boolean = false,
 ) {
     val hasAi: Boolean
@@ -58,6 +58,42 @@ data class Config(
         .put("onboarded", onboarded)
 
     companion object {
+        const val DEFAULT_MODEL = "deepseek-flash"
+        const val DEFAULT_BASE = "https://api.deepseek.com/v1"
+
+        /**
+         * 已经退役的模型 ID → 现行 ID。
+         *
+         * 老版本把 `deepseek-chat` 当成默认值写进了手机本地，改默认常量救不了存量数据，
+         * 所以读配置时统一过一遍这张表；用户在设置里重新保存后就落成新名字。
+         */
+        private val LEGACY: Map<String, String> = mapOf(
+            "deepseek-chat" to "deepseek-flash",
+            "deepseek-reasoner" to "deepseek-v4-pro",
+            "deepseek-r1" to "deepseek-v4-pro",
+            "gpt-4o" to "gpt-6.2-sol",
+            "gpt-4o-mini" to "gpt-6.2-sol",
+            "gpt-4.1" to "gpt-6.2-sol",
+            "gpt-4.1-mini" to "gpt-6.2-sol",
+            "glm-4-flash" to "glm-5.3-flash",
+            "glm-4-plus" to "glm-5.4",
+            "glm-4" to "glm-5.4",
+            "moonshot-v1-8k" to "kimi-k3.1-pro",
+            "moonshot-v1-32k" to "kimi-k3.1-pro",
+            "qwen-plus" to "qwen3.8-flash",
+            "qwen-turbo" to "qwen3.8-flash",
+            "claude-3-5-sonnet-20241022" to "claude-sonnet-5-5",
+            "claude-3-5-haiku-20241022" to "claude-haiku-5-5",
+            "gemini-1.5-flash" to "gemini-3.8-flash",
+            "gemini-2.0-flash" to "gemini-3.8-flash",
+        )
+
+        fun upgradeModel(id: String): String {
+            val t = id.trim()
+            if (t.isEmpty()) return DEFAULT_MODEL
+            return LEGACY[t] ?: t
+        }
+
         fun from(o: JSONObject?): Config {
             if (o == null) return Config()
             val arr = o.optJSONArray("colleges")
@@ -67,9 +103,9 @@ data class Config(
                 colleges = cs,
                 primary = o.optString("primary", ""),
                 identity = o.optString("identity", "本科生"),
-                baseUrl = o.optString("baseUrl", "https://api.deepseek.com/v1"),
+                baseUrl = o.optString("baseUrl", "").ifBlank { DEFAULT_BASE },
                 apiKey = o.optString("apiKey", ""),
-                model = o.optString("model", "deepseek-chat"),
+                model = upgradeModel(o.optString("model", "")),
                 onboarded = o.optBoolean("onboarded", false),
             )
         }
