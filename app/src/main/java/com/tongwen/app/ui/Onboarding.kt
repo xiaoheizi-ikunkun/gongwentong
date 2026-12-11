@@ -140,9 +140,7 @@ fun OnboardingScreen(vm: AppViewModel) {
                         step = 2
                     }
 
-                    else -> {
-                        commit(true)
-                    }
+                    else -> commit(true)
                 }
             },
             enabled = step != 1 || picked.isNotEmpty(),
@@ -154,13 +152,27 @@ fun OnboardingScreen(vm: AppViewModel) {
                 text = when (step) {
                     0 -> "下一步"
                     1 -> if (picked.isEmpty()) "先选一个学院" else "下一步"
-                    else -> "开始使用"
+                    else -> "完成设置"
                 },
                 fontSize = 15.sp,
             )
         }
 
-        if (step > 0) {
+        if (step == 2) {
+            // AI 是可选项，必须给一个"就是不配"的明确出口，否则会被当成强制填
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                TextButton(onClick = { step-- }) { Text("上一步", fontSize = 12.5.sp) }
+                TextButton(onClick = {
+                    key = ""
+                    base = Config.DEFAULT_BASE
+                    model = Config.DEFAULT_MODEL
+                    commit(true)
+                }) { Text("先不配 AI，之后再说", fontSize = 12.5.sp) }
+            }
+        } else if (step > 0) {
             TextButton(onClick = { step-- }, modifier = Modifier.fillMaxWidth()) {
                 Text("上一步", fontSize = 12.5.sp)
             }
@@ -400,7 +412,8 @@ private fun AiStep(
     }
 
     Text(
-        "Key 加密存在这台手机里。这页可以整页留空，设置 → 模型接入随时能补。",
+        "AI 是可选的：不填也能正常看通知，随时能在「设置 → 模型接入」里补。" +
+            "Key 加密存在这台手机里，只有这台机器能解开。",
         fontSize = 11.sp,
         lineHeight = 17.sp,
         color = cs.outline,

@@ -271,7 +271,7 @@ private fun ScanSetup(vm: AppViewModel) {
 private fun BatchChat(vm: AppViewModel, s: Session) {
     val cs = MaterialTheme.colorScheme
     var showSessions by remember { mutableStateOf(false) }
-    var expanded by remember(s.id) { mutableStateOf(true) }
+    var expanded by remember(s.id) { mutableStateOf(false) }   // 命中列表默认收起
 
     Column(
         Modifier
@@ -285,7 +285,7 @@ private fun BatchChat(vm: AppViewModel, s: Session) {
                 Text("会话", fontSize = 13.sp)
             }
             IconButton(onClick = { vm.newBatchSession() }) {
-                Icon(Icons.Filled.Add, contentDescription = "新会话", tint = cs.onSurfaceVariant)
+                Icon(Icons.Filled.Add, contentDescription = "新扫描", tint = cs.onSurfaceVariant)
             }
         }
 
@@ -386,7 +386,7 @@ private fun SessionDialog(vm: AppViewModel, cur: Session, onClose: () -> Unit) {
                     color = cs.onSurface,
                 )
                 Text(
-                    "开新会话只清空对话记忆，本次扫描到的通知还在",
+                    "开新会话会回到扫描页，重新选时间范围再扫一遍；旧会话都留在这个列表里",
                     fontSize = 11.5.sp,
                     color = cs.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),

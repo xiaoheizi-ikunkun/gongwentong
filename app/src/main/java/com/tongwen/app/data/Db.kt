@@ -137,6 +137,27 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "tongwen.db",
         db.delete("session", "id=?", arrayOf(id))
     }
 
+    /**
+     * 清掉一句都没说过的批量会话。
+     * 老版本允许在空白会话上继续点「新会话」，攒出一堆同名空壳；这里在启动时收拾干净。
+     * 单篇会话不动——它绑定着某条通知，重复进入会复用同一个。
+     */
+    fun purgeEmptyBatchSessions(): Int {
+        val db = writableDatabase
+        val n = db.rawQuery(
+            "SELECT COUNT(*) FROM session WHERE kind='batch' " +
+                "AND id NOT IN (SELECT DISTINCT sid FROM msg)",
+            null,
+        ).use { if (it.moveToFirst()) it.getInt(0) else 0 }
+        if (n > 0) {
+            db.execSQL(
+                "DELETE FROM session WHERE kind='batch' " +
+                    "AND id NOT IN (SELECT DISTINCT sid FROM msg)"
+            )
+        }
+        return n
+    }
+
     fun listSessions(limit: Int = 30): List<Session> {
         val out = ArrayList<Session>()
         readableDatabase.rawQuery(

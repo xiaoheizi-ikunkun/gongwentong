@@ -126,6 +126,7 @@ class AppViewModel : ViewModel() {
         pagesDone = App.db.getMetaInt("pages_done", 0)
         pagesTotal = App.db.getMetaInt("total_pages", 788)
         lastSync = App.prefs.lastSync()
+        App.db.purgeEmptyBatchSessions()   // 顺手清掉历史遗留的空白会话
         sessions.addAll(App.db.listSessions())
         sync()
     }
@@ -392,21 +393,24 @@ class AppViewModel : ViewModel() {
         }
     }
 
-    /** 新会话：清空的是对话记忆，保留的是数据（原文 / 扫描结果） */
+    /**
+     * 开新会话 = 回到扫描页重新选时间范围。
+     *
+     * 每次扫描本来就会新建一个会话（见 [startScan]），所以这里不复制旧的命中结果，
+     * 只把当前会话收进历史、把界面退回扫描配置页。
+     * 如果当前会话一句都没说过，顺手删掉，免得会话列表里留一堆空壳。
+     */
     fun newBatchSession() {
         val old = active ?: return
         if (!old.isBatch) return
-        val s = Session(
-            id = UUID.randomUUID().toString(),
-            title = (old.windowLabel.ifBlank { "新会话" }) + " · 新",
-            kind = "batch",
-        )
-        s.scanIds = old.scanIds
-        s.scanHits = old.scanHits
-        s.windowLabel = old.windowLabel
-        App.db.saveSession(s)
-        sessions.add(0, s)
-        active = s
+        if (old.messages.isEmpty()) {
+            App.db.deleteSession(old.id)
+            sessions.remove(old)
+        }
+        active = null
+        hits = emptyList()
+        hitMap.clear()
+        scanState = ScanState.Idle
         chatError = null
         overlay = null
     }

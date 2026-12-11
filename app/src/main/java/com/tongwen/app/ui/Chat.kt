@@ -58,7 +58,7 @@ fun ChatScreen(vm: AppViewModel, s: Session) {
         TopBar(title = s.title, onBack = { vm.back() }) {
             if (s.isBatch) {
                 IconButton(onClick = { vm.newBatchSession() }) {
-                    Icon(Icons.Filled.Add, contentDescription = "新会话", tint = cs.onSurfaceVariant)
+                    Icon(Icons.Filled.Add, contentDescription = "新扫描", tint = cs.onSurfaceVariant)
                 }
             }
         }
@@ -100,7 +100,7 @@ fun ChatPane(vm: AppViewModel, s: Session, modifier: Modifier = Modifier) {
                         )
                         Text(
                             if (s.isBatch)
-                                "它只读本次扫描到的那几条通知，回答里会标明出自哪一篇。下面这些可以直接点。"
+                                "它只读本次扫描到的那几条通知，回答里会标明出自哪一篇。想换个时间范围，点右上角「+」重新扫一遍。"
                             else
                                 "它只读这一篇通知和它的附件。原文没写的，它会直接说没有提到。",
                             fontSize = 12.5.sp,
