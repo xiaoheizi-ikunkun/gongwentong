@@ -165,7 +165,7 @@ fun DetailScreen(vm: AppViewModel, n: Notice) {
                     modifier = Modifier.padding(top = 14.dp, bottom = 4.dp),
                 )
                 Text(
-                    "点「读取」可以直接在应用里看附件内容；PDF 和旧版 doc/xls 只能下载",
+                    "点「读取」可以直接在应用里看附件内容，读过的点「再看」可直接打开；PDF 和旧版 doc/xls 只能下载",
                     fontSize = 11.5.sp,
                     color = cs.onSurfaceVariant,
                 )
@@ -241,9 +241,13 @@ private fun AttachRow(vm: AppViewModel, a: Attach) {
                 strokeWidth = 2.dp,
             )
         } else {
-            // PDF / 旧版 Office 读不了，就不给「读取」按钮，省得点了以为是没反应
-            if (Doc.canRead(a.name)) {
-                TextButton(onClick = { vm.readAttach(a) }) { Text("读取", fontSize = 12.sp) }
+            val cached = a.url in vm.attachCache
+            // PDF / 旧版 Office 读不了，就不给「读取」按钮，省得点了以为是没反应；
+            // 读过的附件按钮会变成「再看」，退出详情再进来也还在，不重新下载
+            if (Doc.canRead(a.name) || cached) {
+                TextButton(onClick = { vm.openAttach(a) }) {
+                    Text(if (cached) "再看" else "读取", fontSize = 12.sp)
+                }
             }
             TextButton(onClick = { openUrl(ctx, a.url) }) { Text("下载", fontSize = 12.sp) }
         }

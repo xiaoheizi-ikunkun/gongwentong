@@ -2,6 +2,7 @@ package com.tongwen.app
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
@@ -67,6 +68,9 @@ class AppViewModel : ViewModel() {
 
     fun openDetail(n: Notice) {
         fromDetail = null
+        // 每次进详情都从正文开始（上一次的附件阅读状态不遗留）
+        attachView = null
+        attachMsg = null
         overlay = Overlay.Detail(n)
         loadDetailInto(n)
     }
@@ -84,6 +88,7 @@ class AppViewModel : ViewModel() {
             loadDetailInto(fd)
         } else {
             overlay = null
+            attachView = null
         }
     }
 
@@ -266,12 +271,14 @@ class AppViewModel : ViewModel() {
     var detailError by mutableStateOf<String?>(null)
         private set
     var attachMsg by mutableStateOf<String?>(null)
-    /** 用户手动「读取」的附件全文，非空时详情页切成阅读器 */
+    /** 当前正在看的附件全文，非空时详情页切成阅读器 */
     var attachView by mutableStateOf<AttachView?>(null)
         private set
     /** 正在读取的附件（按 url 记，附件重名也不会串） */
     var attachLoading by mutableStateOf<Set<String>>(emptySet())
         private set
+    /** 已经读出来的附件全文缓存：退出详情再进来，按钮变「再看」，点开不重新下载 */
+    val attachCache = mutableStateMapOf<String, AttachView>()
 
     private val detailCache = HashMap<Int, Detail>()
     private val sourceCache = HashMap<Int, String>()
@@ -312,6 +319,16 @@ class AppViewModel : ViewModel() {
         return d
     }
 
+    /** 「读取 / 再看」统一入口：已经读过的直接从缓存打开，不再走一遍网络 */
+    fun openAttach(a: com.tongwen.app.data.Attach) {
+        val cached = attachCache[a.url]
+        if (cached != null) {
+            attachView = cached
+            return
+        }
+        readAttach(a)
+    }
+
     fun readAttach(a: com.tongwen.app.data.Attach, forAi: Boolean = true) {
         val n = currentDetail
         if (n == null) {
@@ -348,9 +365,16 @@ class AppViewModel : ViewModel() {
                     Doc.extract(Net.download(a.url, n.url), a.name)
                         ?: throw RuntimeException(unsupported(a.name))
                 }
-                attachView = AttachView(a.name, ex.text, ex.blocks)
+                val view = AttachView(a.name, ex.text, ex.blocks)
+                attachCache[a.url] = view
                 attachMsg = "《${a.name}》已读取，共 ${ex.text.length} 字"
                 sourceCache.remove(n.id)  // 正文缓存作废，下次提问会带上这份附件
+                // 读完还停在这篇详情上才自动打开阅读器；人已经退出去了就把结果留在缓存里
+                if ((overlay as? Overlay.Detail)?.n?.id == n.id && currentDetail?.id == n.id) {
+                    attachView = view
+                } else {
+                    toast("《${a.name}》已读取，回到原文可见")
+                }
             } catch (e: Exception) {
                 // 多个附件时提示会落在列表最下面，屏幕上根本看不到，所以再弹一次
                 val msg = "《${a.name}》读取失败：" + (e.message ?: "网络异常")
@@ -480,6 +504,11 @@ class AppViewModel : ViewModel() {
 
     private fun ask(s: Session, question: String): String {
         if (!cfg.hasAi) throw RuntimeException("还没配置 AI 模型，去「设置 → 模型接入」填一下")
+        // 防注入兜底：明显在套规则/换角色的话，本地直接拒绝，不发给模型
+        if (com.tongwen.app.ai.Guard.isInjection(question)) {
+            return if (s.isBatch) "我只回答与本次扫描通知有关的问题。"
+            else "我只回答与这篇通知有关的问题。"
+        }
         val system: String
         val base: String
         val peers = cfg.picked.joinToString("、").ifBlank { "未设置" }
