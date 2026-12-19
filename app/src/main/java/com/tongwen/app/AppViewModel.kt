@@ -2,7 +2,6 @@ package com.tongwen.app
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
@@ -277,8 +276,8 @@ class AppViewModel : ViewModel() {
     /** 正在读取的附件（按 url 记，附件重名也不会串） */
     var attachLoading by mutableStateOf<Set<String>>(emptySet())
         private set
-    /** 已经读出来的附件全文缓存：退出详情再进来，按钮变「再看」，点开不重新下载 */
-    val attachCache = mutableStateMapOf<String, AttachView>()
+    /** 已经读出来的附件全文：退出详情再进来还认得，再点「读取」直接打开，不重新下载 */
+    private val attachCache = HashMap<String, AttachView>()
 
     private val detailCache = HashMap<Int, Detail>()
     private val sourceCache = HashMap<Int, String>()
@@ -319,10 +318,11 @@ class AppViewModel : ViewModel() {
         return d
     }
 
-    /** 「读取 / 再看」统一入口：已经读过的直接从缓存打开，不再走一遍网络 */
+    /** 「读取」统一入口：已经读过的直接从缓存打开，不再走一遍网络 */
     fun openAttach(a: com.tongwen.app.data.Attach) {
         val cached = attachCache[a.url]
         if (cached != null) {
+            attachMsg = "《${a.name}》已经读过，直接打开（不重新下载）"
             attachView = cached
             return
         }

@@ -6,6 +6,7 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -59,13 +60,9 @@ fun DetailScreen(vm: AppViewModel, n: Notice) {
     val ctx = LocalContext.current
     val d = vm.detailData
 
-    // 用户在读附件全文时，整页让给阅读器
-    val reading = vm.attachView
-    if (reading != null) {
-        AttachReader(vm, reading)
-        return
-    }
-
+    // 原文页一直保持在场，读附件时把阅读器盖在上面：
+    // 这样退出阅读器回来，滚动位置仍停在附件那一行，不会跳回文章开头
+    Box(Modifier.fillMaxSize()) {
     Column(
         Modifier
             .fillMaxSize()
@@ -165,7 +162,7 @@ fun DetailScreen(vm: AppViewModel, n: Notice) {
                     modifier = Modifier.padding(top = 14.dp, bottom = 4.dp),
                 )
                 Text(
-                    "点「读取」可以直接在应用里看附件内容，读过的点「再看」可直接打开；PDF 和旧版 doc/xls 只能下载",
+                    "点「读取」可以直接在应用里看附件内容（读过的再点直接打开，不重新下载）；PDF 和旧版 doc/xls 只能下载",
                     fontSize = 11.5.sp,
                     color = cs.onSurfaceVariant,
                 )
@@ -212,6 +209,8 @@ fun DetailScreen(vm: AppViewModel, n: Notice) {
             }
         }
     }
+    vm.attachView?.let { AttachReader(vm, it) }
+    }
 }
 
 @Composable
@@ -235,22 +234,20 @@ private fun AttachRow(vm: AppViewModel, a: Attach) {
         )
         Spacer(Modifier.width(8.dp))
         if (reading) {
-            Text("读取中", fontSize = 11.5.sp, color = cs.primary)
             CircularProgressIndicator(
-                Modifier.padding(start = 6.dp).width(15.dp).height(15.dp),
+                Modifier.padding(end = 2.dp).width(15.dp).height(15.dp),
                 strokeWidth = 2.dp,
             )
-        } else {
-            val cached = a.url in vm.attachCache
-            // PDF / 旧版 Office 读不了，就不给「读取」按钮，省得点了以为是没反应；
-            // 读过的附件按钮会变成「再看」，退出详情再进来也还在，不重新下载
-            if (Doc.canRead(a.name) || cached) {
-                TextButton(onClick = { vm.openAttach(a) }) {
-                    Text(if (cached) "再看" else "读取", fontSize = 12.sp)
-                }
-            }
-            TextButton(onClick = { openUrl(ctx, a.url) }) { Text("下载", fontSize = 12.sp) }
         }
+        // PDF / 旧版 Office 读不了，就不给「读取」按钮，省得点了以为是没反应。
+        // 能读的按钮永远叫「读取」，读过的再点直接打开缓存、不重新下载；
+        // 读取中按钮也留在原位（只是变灰），不会出现「读了一次按钮就没了」
+        if (Doc.canRead(a.name)) {
+            TextButton(onClick = { vm.openAttach(a) }, enabled = !reading) {
+                Text(if (reading) "读取中" else "读取", fontSize = 12.sp)
+            }
+        }
+        TextButton(onClick = { openUrl(ctx, a.url) }) { Text("下载", fontSize = 12.sp) }
     }
 }
 
